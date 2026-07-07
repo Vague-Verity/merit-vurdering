@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Faglige vurderinger</title>
+<!--
+  Meritsystem: studieleder-vurderingssiden.
+
+  Denne fil indeholder INGEN data og INGEN hemmeligheder — den er en statisk
+  skal, der med tokenet fra linkets ?t=... henter studielederens vurderinger
+  fra Meritsystemets API (Supabase edge-funktion) og sender svar tilbage.
+  Siden kan hostes hvor som helst (GitHub Pages, eget webhotel, ...); flyttes
+  den, skal kun "VurderingssideUrl" i Meritsystemets settings.json opdateres.
+
+  Baggrund: Supabase viser ikke laengere HTML fra edge-funktioner
+  (anti-phishing-politik), saa siden bor her og API'et hos Supabase.
+-->
+<style>
+  body { font-family: "Segoe UI", system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1c2733; }
+  header { background: #123a63; color: #fff; padding: .7rem 1.25rem; font-weight: 600; }
+  main { max-width: 860px; margin: 0 auto; padding: 1.25rem; }
+  .kort { background: #fff; border: 1px solid #d4d8dd; border-radius: 8px; padding: 1.1rem 1.25rem; margin-bottom: 1rem; }
+  .felt { margin: .25rem 0; }
+  .felt b { display: inline-block; min-width: 11.5em; }
+  textarea { width: 100%; min-height: 5rem; font: inherit; padding: .45rem .6rem; border: 1px solid #d4d8dd; border-radius: 5px; box-sizing: border-box; }
+  button { background: #123a63; color: #fff; border: none; border-radius: 5px; padding: .5rem 1rem; font: inherit; cursor: pointer; margin-top: .6rem; }
+  button:disabled { background: #8b98a6; cursor: wait; }
+  .valg { margin: .6rem 0 .2rem; }
+  .valg label { margin-right: 1.25rem; font-weight: 600; }
+  .besvaret { color: #4c5763; }
+  .maerke { display: inline-block; padding: .1rem .55rem; border-radius: 10px; font-size: 12.5px; background: #e4e8ec; }
+  .maerke.godkendt { background: #e9f6ee; color: #1a7d3c; }
+  .maerke.afvist { background: #fdecea; color: #b3261e; }
+  .maerke.studienaevn { background: #ffe8d9; color: #8a4409; }
+  .ok { background: #e9f6ee; border: 1px solid #b3dcc2; border-radius: 5px; padding: .55rem .8rem; margin-bottom: 1rem; }
+  .fejl { background: #fdecea; border: 1px solid #f4b8b3; border-radius: 5px; padding: .55rem .8rem; margin-bottom: 1rem; }
+  .note { color: #66707c; font-size: 13px; }
+  a { color: #123a63; }
+</style>
+</head>
+<body>
+<header>Faglig vurdering — Meritsystem</header>
+<main id="indhold"><div class="kort">Henter dine vurderinger …</div></main>
+<script>
+"use strict";
+var API = "https://nxmusjdpvgiqydrapcis.supabase.co/functions/v1/assess";
+var TYPETEKST = {
+  valgfrit: "godkendelse som valgfrit kursus",
+  begraenset_valgfrit: "optagelse blandt de begrænsede valgfag",
+  obligatorisk_erstatning: "erstatning for et obligatorisk kursus",
+};
+var token = new URLSearchParams(location.search).get("t") || "";
+var indhold = document.getElementById("indhold");
+
+// Al tekst indsaettes via textContent — aldrig innerHTML med data udefra.
+function el(tag, attrs) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function (k) {
+    if (k === "text") e.textContent = attrs[k];
+    else if (k === "class") e.className = attrs[k];
+    else e.setAttribute(k, attrs[k]);
+  });
+  for (var i = 2; i < arguments.length; i++) {
+    var barn = arguments[i];
+    if (barn != null) e.appendChild(typeof barn === "string" ? document.createTextNode(barn) : barn);
+  }
+  return e;
+}
+
+function felt(navn, vaerdi) {
+  return el("div", { class: "felt" }, el("b", { text: navn + ":" }), " ", vaerdi);
+}
+
+function fakta(r) {
+  var stk = el("div", null);
+  stk.appendChild(felt("Sagsnr. (anonymt)", r.local_ref || ""));
+  var kursus = (r.kursuskode ? r.kursuskode + " " : "") + (r.kursusnavn || "") +
+    (r.ects != null ? " (" + r.ects + " ECTS)" : "");
+  stk.appendChild(felt("Kursus", kursus));
+  stk.appendChild(felt("Institution", r.institution || "—"));
+  if (r.kursus_url) {
+    var link = el("a", { href: r.kursus_url, target: "_blank", rel: "noopener noreferrer", text: r.kursus_url });
+    stk.appendChild(felt("Kursusbeskrivelse", link));
+  }
+  stk.appendChild(felt("Uddannelse", r.uddannelse || ""));
+  stk.appendChild(felt("Studieordning", r.studieordning || ""));
+  stk.appendChild(felt("Der ønskes", TYPETEKST[r.godkendelsestype] || r.godkendelsestype || ""));
+  if (r.valggruppe) stk.appendChild(felt("Vurderes op imod gruppen", r.valggruppe));
+  return stk;
+}
+
+function visUgyldig() {
+  indhold.replaceChildren(el("div", { class: "kort" },
+    el("h2", { text: "Linket er ugyldigt" }),
+    el("p", { text: "Linket kan være tilbagekaldt. Kontakt studieadministrationen for at få tilsendt et nyt." })));
+}
+
+function visTekniskFejl() {
+  indhold.replaceChildren(el("div", { class: "kort" },
+    el("p", { text: "Siden kunne ikke hente dine vurderinger. Prøv igen om et øjeblik, eller kontakt studieadministrationen." })));
+}
+
+function radiovalg(gruppenavn, vaerdi, tekst, kraevet) {
+  var inp = el("input", { type: "radio", name: gruppenavn, value: vaerdi });
+  if (kraevet) inp.required = true;
+  return el("label", null, inp, " " + tekst);
+}
+
+function ventendeKort(r) {
+  var tekstfelt = el("textarea", { id: "just-" + r.id });
+  tekstfelt.required = true;
+  var valg = el("div", { class: "valg" },
+    radiovalg("verdict-" + r.id, "godkendt", "Godkendt", true),
+    radiovalg("verdict-" + r.id, "afvist", "Afvist", false),
+    radiovalg("verdict-" + r.id, "studienaevn", "Sendes tilbage til studienævn", false));
+  var knap = el("button", { type: "submit", text: "Gem vurdering" });
+  var form = el("form", null,
+    el("label", { for: "just-" + r.id }, el("b", { text: "Din faglige begrundelse" })),
+    tekstfelt, valg, knap);
+  form.addEventListener("submit", function (hændelse) {
+    hændelse.preventDefault();
+    var valgt = form.querySelector("input[name='verdict-" + r.id + "']:checked");
+    if (!valgt || !tekstfelt.value.trim()) return;
+    knap.disabled = true;
+    fetch(API, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ t: token, request_id: r.id, verdict: valgt.value, justification: tekstfelt.value.trim() }),
+    }).then(function (svar) { return svar.json(); }).then(function (data) {
+      if (data.ok) {
+        hent(el("div", { class: "ok", text: "Din vurdering er gemt. Du får en bekræftelse pr. e-mail." }));
+      } else if (data.laast) {
+        hent(el("div", { class: "fejl", text: "Vurderingen er allerede indsendt og kan ikke ændres. Kontakt studieadministrationen, hvis noget skal rettes." }));
+      } else if (data.ugyldig) {
+        visUgyldig();
+      } else {
+        knap.disabled = false;
+        alert(data.fejl || "Der opstod en fejl — prøv igen.");
+      }
+    }).catch(function () {
+      knap.disabled = false;
+      alert("Kunne ikke kontakte systemet — prøv igen om et øjeblik.");
+    });
+  });
+  return el("div", { class: "kort" }, fakta(r), form);
+}
+
+function besvaretKort(r) {
+  var kort = el("div", { class: "kort besvaret" }, fakta(r));
+  kort.appendChild(felt("Din vurdering", el("span", { class: "maerke " + (r.verdict || ""), text: r.verdict || "" })));
+  kort.appendChild(felt("Begrundelse", r.justification || ""));
+  var hvornaar = r.submitted_at ? new Date(r.submitted_at).toLocaleString("da-DK") : "";
+  kort.appendChild(felt("Indsendt", hvornaar + " — kan ikke ændres"));
+  return kort;
+}
+
+function hent(banner) {
+  fetch(API + "?t=" + encodeURIComponent(token))
+    .then(function (svar) { return svar.json(); })
+    .then(function (data) {
+      if (!data.ok) { visUgyldig(); return; }
+      var dele = [];
+      dele.push(el("p", { text: "Hej " + data.navn + ". Nedenfor er de sager, studieadministrationen beder dig tage fagligt stilling til." }));
+      if (banner) dele.push(banner);
+      if (data.ventende.length === 0) {
+        dele.push(el("div", { class: "kort", text: "Der er ingen vurderinger, som afventer dig. Tak!" }));
+      } else {
+        data.ventende.forEach(function (r) { dele.push(ventendeKort(r)); });
+      }
+      if (data.besvarede.length > 0) {
+        dele.push(el("h2", { text: "Tidligere besvaret" }));
+        data.besvarede.forEach(function (r) { dele.push(besvaretKort(r)); });
+      }
+      dele.push(el("p", { class: "note", text: "Når du gemmer, får du en bekræftelse pr. e-mail. Har du modtaget en bekræftelse på noget, du ikke selv har vurderet, så kontakt straks studieadministrationen." }));
+      indhold.replaceChildren.apply(indhold, dele);
+    })
+    .catch(visTekniskFejl);
+}
+
+if (token) hent(null); else visUgyldig();
+</script>
+</body>
+</html>
