@@ -28,8 +28,9 @@
   textarea { width: 100%; min-height: 5rem; font: inherit; padding: .45rem .6rem; border: 1px solid #d4d8dd; border-radius: 5px; box-sizing: border-box; }
   button { background: #123a63; color: #fff; border: none; border-radius: 5px; padding: .5rem 1rem; font: inherit; cursor: pointer; margin-top: .6rem; }
   button:disabled { background: #8b98a6; cursor: wait; }
-  .valg { margin: .6rem 0 .2rem; }
+  .valg { margin: .6rem 0 1.6rem; }
   .valg label { margin-right: 1.25rem; font-weight: 600; }
+  label.begrundelse { display: block; margin-top: 1.6rem; }
   .besvaret { color: #4c5763; }
   .maerke { display: inline-block; padding: .1rem .55rem; border-radius: 10px; font-size: 12.5px; background: #e4e8ec; }
   .maerke.godkendt { background: #e9f6ee; color: #1a7d3c; }
@@ -122,7 +123,7 @@ function ventendeKort(r) {
   var form = el("form", { class: "vurderingsdel" },
     el("div", null, el("b", { text: "Din vurdering" })),
     valg,
-    el("label", { for: "just-" + r.id }, el("b", { text: "Din faglige begrundelse" })),
+    el("label", { for: "just-" + r.id, class: "begrundelse" }, el("b", { text: "Din faglige begrundelse" })),
     tekstfelt, knap);
   form.addEventListener("submit", function (hændelse) {
     hændelse.preventDefault();
