@@ -22,8 +22,9 @@
   header { background: #123a63; color: #fff; padding: .7rem 1.25rem; font-weight: 600; }
   main { max-width: 860px; margin: 0 auto; padding: 1.25rem; }
   .kort { background: #fff; border: 1px solid #d4d8dd; border-radius: 8px; padding: 1.1rem 1.25rem; margin-bottom: 1rem; }
-  .felt { margin: .25rem 0; }
+  .felt { margin: .45rem 0; }
   .felt b { display: inline-block; min-width: 11.5em; }
+  .vurderingsdel { border-top: 1px solid #d4d8dd; margin-top: 1.1rem; padding-top: .9rem; }
   textarea { width: 100%; min-height: 5rem; font: inherit; padding: .45rem .6rem; border: 1px solid #d4d8dd; border-radius: 5px; box-sizing: border-box; }
   button { background: #123a63; color: #fff; border: none; border-radius: 5px; padding: .5rem 1rem; font: inherit; cursor: pointer; margin-top: .6rem; }
   button:disabled { background: #8b98a6; cursor: wait; }
@@ -116,9 +117,13 @@ function ventendeKort(r) {
     radiovalg("verdict-" + r.id, "afvist", "Afvist", false),
     radiovalg("verdict-" + r.id, "studienaevn", "Sendes tilbage til studienævn", false));
   var knap = el("button", { type: "submit", text: "Gem vurdering" });
-  var form = el("form", null,
+  // Udfaldet vaelges FOERST, begrundelsen skrives bagefter — og en tynd linje
+  // adskiller sagens fakta fra selve vurderingen.
+  var form = el("form", { class: "vurderingsdel" },
+    el("div", null, el("b", { text: "Din vurdering" })),
+    valg,
     el("label", { for: "just-" + r.id }, el("b", { text: "Din faglige begrundelse" })),
-    tekstfelt, valg, knap);
+    tekstfelt, knap);
   form.addEventListener("submit", function (hændelse) {
     hændelse.preventDefault();
     var valgt = form.querySelector("input[name='verdict-" + r.id + "']:checked");
@@ -148,12 +153,12 @@ function ventendeKort(r) {
 }
 
 function besvaretKort(r) {
-  var kort = el("div", { class: "kort besvaret" }, fakta(r));
-  kort.appendChild(felt("Din vurdering", el("span", { class: "maerke " + (r.verdict || ""), text: r.verdict || "" })));
-  kort.appendChild(felt("Begrundelse", r.justification || ""));
   var hvornaar = r.submitted_at ? new Date(r.submitted_at).toLocaleString("da-DK") : "";
-  kort.appendChild(felt("Indsendt", hvornaar + " — kan ikke ændres"));
-  return kort;
+  var svar = el("div", { class: "vurderingsdel" },
+    felt("Din vurdering", el("span", { class: "maerke " + (r.verdict || ""), text: r.verdict || "" })),
+    felt("Begrundelse", r.justification || ""),
+    felt("Indsendt", hvornaar + " — kan ikke ændres"));
+  return el("div", { class: "kort besvaret" }, fakta(r), svar);
 }
 
 function hent(banner) {
